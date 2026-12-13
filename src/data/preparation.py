@@ -10,6 +10,19 @@ KEY = ['source_split', 'engine_id', 'cycle']
 WINDOW = 30
 HORIZON = 30
 VERSION = 'preparation-v2'
+WINDOW_FEATURES = [f'{signal}_{stat}' for signal in SIGNALS
+                   for stat in ['last', 'mean30', 'std30', 'slope30']]
+
+
+def window_statistics(windows):
+    """Рассчитать признаки для массива окон формы (окна, каналы, циклы)."""
+    index = np.arange(WINDOW, dtype=float)
+    centered = index - index.mean()
+    stats = np.stack([
+        windows[:, :, -1], windows.mean(axis=2), windows.std(axis=2, ddof=0),
+        (windows * centered).sum(axis=2) / np.dot(centered, centered),
+    ], axis=2)
+    return stats.reshape(-1, len(WINDOW_FEATURES))
 
 
 def validate_and_deduplicate(frame):
@@ -99,18 +112,13 @@ def clean(frame):
 
 def engineer_features(cleaned):
     parts = []
-    names = [f'{signal}_{stat}' for signal in SIGNALS for stat in ['last', 'mean30', 'std30', 'slope30']]
-    index = np.arange(WINDOW, dtype=float)
-    centered = index - index.mean()
+    names = WINDOW_FEATURES
     for _, group in cleaned.groupby(['source_split', 'engine_id'], sort=True):
         if len(group) < WINDOW:
             continue
         values = group[SIGNALS].to_numpy(dtype=float)
         windows = np.lib.stride_tricks.sliding_window_view(values, WINDOW, axis=0)
-        stats = np.stack([
-            values[WINDOW - 1:], windows.mean(axis=2), windows.std(axis=2, ddof=0),
-            (windows * centered).sum(axis=2) / np.dot(centered, centered),
-        ], axis=2).reshape(-1, len(names))
+        stats = window_statistics(windows)
         metadata = group.iloc[WINDOW - 1:][[*KEY, 'ml_split', 'rul', 'target', 'is_eval_point']].reset_index(drop=True)
         parts.append(pd.concat([metadata, pd.DataFrame(stats, columns=names)], axis=1))
     if not parts:

@@ -8,3 +8,4 @@ seaborn==0.13.2
 python-dotenv==1.1.0
 pyarrow==21.0.0
 psycopg[binary]==3.2.13
+pytest==9.2.0

@@ -91,9 +91,10 @@ def run_pipeline(data_dir=None, output_dir=None, dataset='FD001'):
                   outlier_rule='train Q1-3IQR .. Q3+3IQR; zero IQR: no clipping', files=checksums)
     run_id = uuid.uuid5(uuid.NAMESPACE_URL, json.dumps(config, sort_keys=True))
     with connect() as conn:
+        conn.execute("SELECT pg_advisory_xact_lock(hashtext('final_assessment_etl'))")
         conn.execute((ROOT / 'sql/schema.sql').read_text())
         conn.execute((ROOT / 'sql/layers.sql').read_text())
-        conn.execute("SELECT pg_advisory_xact_lock(hashtext('final_assessment_etl'))")
+        conn.execute((ROOT / 'sql/feature_store.sql').read_text(encoding='utf-8'))
         conn.execute('''INSERT INTO meta.pipeline_runs (run_id,dataset,config)
                         VALUES (%s,%s,%s) ON CONFLICT (run_id) DO NOTHING''', (run_id, dataset, Jsonb(config)))
         for path in files:
@@ -133,10 +134,12 @@ def run_pipeline(data_dir=None, output_dir=None, dataset='FD001'):
                         yield run_id, *meta, len(names), payload, vector
             extras = ['window_size','feature_values'] if table.startswith('enriched') else ['feature_count','feature_values','model_input']
             copy_rows(conn, table, ['run_id',*meta_columns,*extras], feature_rows())
+        offline_rows = conn.execute('SELECT feature_store.backfill(%s)', (run_id,)).fetchone()[0]
         report.update(
             run_id=str(run_id), dataset=dataset, version=VERSION,
             raw_files=len(files), raw_rows=len(raw), cleaned_rows=len(cleaned),
             enriched_rows=len(enriched), features_rows=len(features),
+            offline_feature_rows=offline_rows,
             engineered_features=len(catalog), selected_features=len(selected),
             removed_constant_features=[item['name'] for item in catalog if not item['selected']],
             rows_by_ml_split=features.ml_split.value_counts().to_dict(),
@@ -163,4 +166,5 @@ if __name__ == '__main__':
     parser.add_argument('--dataset', choices=['FD001','FD002','FD003','FD004'], default='FD001')
     args = parser.parse_args()
     result = run_pipeline(args.data_dir, args.output_dir, args.dataset)
-    print(json.dumps({k: result[k] for k in ['run_id','raw_files','cleaned_rows','features_rows','selected_features']}, indent=2))
+    print(json.dumps({k: result[k] for k in ['run_id','raw_files','cleaned_rows','features_rows',
+                                          'offline_feature_rows','selected_features']}, indent=2))

@@ -11,3 +11,6 @@ psycopg[binary]==3.2.13
 pytest==9.2.0
 catboost==1.2.10
 joblib==1.6.0
+fastapi==0.115.12
+uvicorn==0.34.2
+httpx==0.28.1

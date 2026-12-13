@@ -1,0 +1,61 @@
+x-app: &app
+  image: final-assessment-app:local
+  build:
+    context: .
+
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: final_assessment
+      POSTGRES_USER: assessment_owner
+      POSTGRES_PASSWORD: "${COMPOSE_DB_PASSWORD:-local-development}"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U assessment_owner -d final_assessment"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  etl:
+    <<: *app
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: "host=db port=5432 dbname=final_assessment user=assessment_owner"
+      PGPASSWORD: "${COMPOSE_DB_PASSWORD:-local-development}"
+    command: ["python", "-m", "src.etl_pipeline", "--output-dir", "/processed"]
+    volumes:
+      - ./data/raw:/app/data/raw:ro
+      - processed:/processed
+
+  train:
+    <<: *app
+    command: ["python", "-m", "src.models.forest_artifact", "--output", "/models/fd001_forest.joblib"]
+    volumes:
+      - ./data/raw:/app/data/raw:ro
+      - models:/models
+
+  api:
+    <<: *app
+    depends_on:
+      train:
+        condition: service_completed_successfully
+    environment:
+      MODEL_PATH: /models/fd001_forest.joblib
+    ports:
+      - "127.0.0.1:${COMPOSE_API_PORT:-8000}:8000"
+    volumes:
+      - models:/models:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/ready', timeout=2).close()"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+volumes:
+  pgdata:
+  processed:
+  models:

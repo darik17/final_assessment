@@ -1,0 +1,11 @@
+**
+!Dockerfile
+!requirements.txt
+!src/
+!src/**
+!sql/
+!sql/**
+!docs/
+!docs/experiments/
+!docs/experiments/tuned_validation.csv
+**/__pycache__/

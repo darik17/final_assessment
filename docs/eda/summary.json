@@ -1,0 +1,58 @@
+{
+  "dataset": "FD001",
+  "run_id": "files-bbfbd08e6cae9c06",
+  "source": "files",
+  "eda_scope": "official train only; test not inspected for EDA",
+  "rows": 20631,
+  "original_columns": 26,
+  "engines": 100,
+  "missing_values": 0,
+  "duplicate_observations": 0,
+  "constant_signals": [
+    "setting_3",
+    "sensor_01",
+    "sensor_05",
+    "sensor_10",
+    "sensor_16",
+    "sensor_18",
+    "sensor_19"
+  ],
+  "target_counts": {
+    "0": 17531,
+    "1": 3100
+  },
+  "positive_fraction": 0.15025931850128446,
+  "lifetime_cycles": {
+    "min": 128,
+    "median": 199.0,
+    "max": 362
+  },
+  "strong_correlations": [
+    {
+      "first": "sensor_09",
+      "second": "sensor_14",
+      "pearson": 0.9631566003059776
+    }
+  ],
+  "target_correlations": {
+    "setting_1": 0.010499430442220898,
+    "setting_2": 0.00940217592754005,
+    "sensor_02": 0.5814040228055799,
+    "sensor_03": 0.5618920177665082,
+    "sensor_04": 0.6484064477763559,
+    "sensor_06": 0.059579417613600416,
+    "sensor_07": -0.6255918513962196,
+    "sensor_08": 0.5429100973904347,
+    "sensor_09": 0.4195389451803181,
+    "sensor_11": 0.6656551746624197,
+    "sensor_12": -0.6401737294885256,
+    "sensor_13": 0.5399145528554464,
+    "sensor_14": 0.34106283212459754,
+    "sensor_15": 0.6187318125468697,
+    "sensor_17": 0.5830665911334305,
+    "sensor_20": -0.5999121250246578,
+    "sensor_21": -0.6064804246866042
+  },
+  "raw_iqr_flags": 5511,
+  "etl_run_id": "files-bbfbd08e6cae9c06"
+}

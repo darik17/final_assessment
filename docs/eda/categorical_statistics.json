@@ -1,0 +1,14 @@
+{
+  "dataset": {
+    "FD001": 20631
+  },
+  "source_split": {
+    "train": 20631
+  },
+  "ml_split": {
+    "train": 16561,
+    "validation": 4070
+  },
+  "engine_id": "Identifier; not a model feature or a category to encode",
+  "operating_regime": "FD001: one regime; setting values are numeric, no one-hot encoding"
+}

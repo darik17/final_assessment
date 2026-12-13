@@ -223,3 +223,7 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Локальные выгрузки ETL и промежуточные расчёты
+/data/processed/*
+!/data/processed/.gitkeep

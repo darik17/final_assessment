@@ -1,0 +1,11 @@
+x-smoke-image: &smoke-image
+  image: "${COMPOSE_PROJECT_NAME:?Нужно имя тестового проекта}-app:local"
+
+services:
+  api:
+    <<: *smoke-image
+    ports: !reset []
+  etl:
+    <<: *smoke-image
+  train:
+    <<: *smoke-image

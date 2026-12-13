@@ -22,6 +22,10 @@ def read_observations(path, engines=()):
     if frame.shape[1] != len(COLUMNS):
         raise ValueError(f'В файле нужны {len(COLUMNS)} столбцов FD001')
     frame.columns = COLUMNS
+    return prepare_observations(frame, engines)
+
+
+def prepare_observations(frame, engines=()):
     if engines:
         missing = sorted(set(engines) - set(frame.engine_id))
         if missing:
@@ -34,6 +38,16 @@ def read_observations(path, engines=()):
     return frame.sort_values(['cycle', 'engine_id'])
 
 
+def observation_payload(session_id, values):
+    engine_id, cycle, *signals = values
+    return {
+        'session_id': session_id,
+        'engine_id': int(engine_id),
+        'cycle': int(cycle),
+        'readings': {name: float(value) for name, value in zip(SIGNALS, signals)},
+    }
+
+
 def replay(client, observations, session_id, delay=0.0):
     """Отправить подготовленные записи и собрать результаты по двигателям."""
     client.get('/ready').raise_for_status()
@@ -44,12 +58,7 @@ def replay(client, observations, session_id, delay=0.0):
         engine_id, cycle, *signals = values
         if delay and counts['sent']:
             sleep(delay)
-        payload = {
-            'session_id': session_id,
-            'engine_id': int(engine_id),
-            'cycle': int(cycle),
-            'readings': {name: float(value) for name, value in zip(SIGNALS, signals)},
-        }
+        payload = observation_payload(session_id, values)
         try:
             response = client.post('/predict', json=payload)
             response.raise_for_status()

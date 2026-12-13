@@ -16,4 +16,34 @@ docker compose --profile streaming exec kafka /opt/kafka/bin/kafka-topics.sh \
 
 После запуска брокер должен иметь статус `healthy`. После успешного создания топика `kafka-init` завершится со статусом `Exited (0)`. В описании топика ожидаются три партиции и фактор репликации 1. Повторный запуск команды создания сохраняет существующий топик.
 
-Обычный `docker compose up --build -d` запускает PostgreSQL и HTTP API по прежней схеме. Пока имитатор отправляет показания прямо в API. Отправка показаний в Kafka и чтение топика будут подключены отдельными коммитами.
+Обычный `docker compose up --build -d` запускает PostgreSQL и HTTP API по прежней схеме. HTTP-имитатор по-прежнему можно запускать отдельно. Для передачи через Kafka используется отправитель из следующего раздела. Автоматическое применение модели к сообщениям топика будет добавлено отдельным шагом.
+
+## Отправка показаний из PostgreSQL
+
+Если FD001 ещё не загружен, запустите ETL. После запуска Kafka дождитесь успешного завершения `kafka-init`.
+
+```bash
+docker compose build etl
+docker compose run --rm etl
+docker compose --profile streaming up -d kafka kafka-init
+docker compose --profile streaming wait kafka-init
+```
+
+Отправьте циклы двух двигателей из последней завершённой загрузки FD001.
+
+```bash
+docker compose --profile streaming run --rm --no-deps etl \
+  python -m src.streaming.producer --engine 1 --engine 2 --session-id kafka-demo
+```
+
+Флаг `--engine` можно повторять. Без него отправитель берёт все двигатели из тестовых показаний FD001. Для двигателей № 1 и № 2 ожидается `"delivered": 80`. Если Docker требует повышенных прав, добавьте `sudo` к командам.
+
+Каждое сообщение содержит `session_id`, `engine_id`, `cycle` и 24 показания. Ключ состоит из идентификатора сессии и номера двигателя. Он сохраняет порядок циклов двигателя в одной партиции. Отправитель публикует асинхронно и завершает работу после подтверждений брокера. Идемпотентность Kafka защищает от дубликатов при внутренних повторах отправки. Повторный запуск команды может заново опубликовать те же циклы. Для идентификации такого повтора используйте прежний `--session-id`.
+
+Для быстрой проверки на пустом топике можно прочитать одно сообщение.
+
+```bash
+docker compose --profile streaming exec kafka /opt/kafka/bin/kafka-console-consumer.sh \
+  --bootstrap-server kafka:9092 --topic sensor-readings --from-beginning \
+  --max-messages 1 --timeout-ms 10000 --property print.key=true
+```

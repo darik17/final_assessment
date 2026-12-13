@@ -41,10 +41,14 @@ services:
   api:
     <<: *app
     depends_on:
+      db:
+        condition: service_healthy
       train:
         condition: service_completed_successfully
     environment:
       MODEL_PATH: /models/fd001_forest.joblib
+      PREDICTION_DATABASE_URL: "host=db port=5432 dbname=final_assessment user=assessment_owner"
+      PGPASSWORD: "${COMPOSE_DB_PASSWORD:-local-development}"
     ports:
       - "127.0.0.1:${COMPOSE_API_PORT:-8000}:8000"
     volumes:

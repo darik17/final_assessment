@@ -12,11 +12,13 @@ from fastapi import FastAPI, HTTPException, Query
 import pandas as pd
 from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, Strict, field_validator
 
+from src.api.prediction_store import PredictionStore
 from src.data.preparation import SIGNALS, WINDOW
 from src.models.forest_artifact import DEFAULT_MODEL_PATH, load_candidate, predict_window
 
 MODEL_VERSION = 'fd001-forest-v1'
-PositiveInteger = Annotated[int, Field(strict=True, gt=0)]
+BIGINT_MAX = 2**63 - 1
+PositiveInteger = Annotated[int, Field(strict=True, gt=0, le=BIGINT_MAX)]
 Reading = Annotated[FiniteFloat, Strict()]
 
 
@@ -55,15 +57,27 @@ class EngineHistory:
     completed: dict[int, tuple[tuple[float, ...], Prediction]] = field(default_factory=dict)
     last_cycle: int | None = None
 
+    def restore(self, recent):
+        if recent:
+            self.last_cycle = recent[0][0]
+            for offset, (cycle, readings) in enumerate(recent):
+                if cycle != self.last_cycle - offset:
+                    break
+                self.window.appendleft(tuple(readings))
+
+    @staticmethod
+    def repeat(observation, previous, response):
+        if tuple(previous) != tuple(observation.readings[name] for name in SIGNALS):
+            raise HTTPException(409, 'Для этого цикла уже приняты другие показания')
+        return response
+
     def process(self, observation, artifact):
         cycle = observation.cycle
         readings = tuple(observation.readings[name] for name in SIGNALS)
         with self.lock:
             if cycle in self.completed:
                 previous, response = self.completed[cycle]
-                if previous != readings:
-                    raise HTTPException(409, 'Для этого цикла уже приняты другие показания')
-                return response
+                return self.repeat(observation, previous, response)
             if self.last_cycle is not None and cycle < self.last_cycle:
                 raise HTTPException(409, 'Цикл предшествует последнему принятому')
 
@@ -89,7 +103,7 @@ class EngineHistory:
             return response
 
 
-def create_app(model_path=None):
+def create_app(model_path=None, history_dsn=None):
     @asynccontextmanager
     async def lifespan(app):
         path = model_path or os.environ.get('MODEL_PATH', DEFAULT_MODEL_PATH)
@@ -97,6 +111,10 @@ def create_app(model_path=None):
             app.state.artifact = load_candidate(Path(path))
         except FileNotFoundError:
             app.state.artifact = None
+        dsn = history_dsn if history_dsn is not None else os.environ.get('PREDICTION_DATABASE_URL')
+        app.state.store = PredictionStore(dsn) if dsn else None
+        if app.state.store is not None:
+            app.state.store.initialize()
         app.state.histories = {}
         app.state.histories_lock = Lock()
         yield
@@ -115,6 +133,8 @@ def create_app(model_path=None):
     @app.get('/ready')
     def ready():
         active_model()
+        if app.state.store is not None:
+            app.state.store.check_ready()
         return {'status': 'ready'}
 
     @app.get('/model')
@@ -127,6 +147,8 @@ def create_app(model_path=None):
     @app.post('/predict', response_model=Prediction)
     def predict(observation: Observation):
         artifact = active_model()
+        if app.state.store is not None:
+            return app.state.store.process(observation, EngineHistory(), artifact)
         key = (observation.session_id, observation.engine_id)
         with app.state.histories_lock:
             history = app.state.histories.get(key)
@@ -135,8 +157,10 @@ def create_app(model_path=None):
         return history.process(observation, artifact)
 
     @app.get('/predictions/{session_id}/{engine_id}', response_model=list[Prediction])
-    def predictions(session_id: str, engine_id: int,
+    def predictions(session_id: str, engine_id: Annotated[int, Field(gt=0, le=BIGINT_MAX)],
                     limit: Annotated[int, Query(ge=1, le=100)] = 20):
+        if app.state.store is not None:
+            return app.state.store.recent(session_id, engine_id, limit)
         with app.state.histories_lock:
             history = app.state.histories.get((session_id, engine_id))
         if history is None:

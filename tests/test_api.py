@@ -23,7 +23,7 @@ def client(monkeypatch, tmp_path):
         return {'risk': 0.7, 'alarm': True}
 
     monkeypatch.setattr(main, 'predict_window', predict)
-    with TestClient(main.create_app(tmp_path / 'fixture.joblib')) as client:
+    with TestClient(main.create_app(tmp_path / 'fixture.joblib', history_dsn='')) as client:
         yield client
 
 
@@ -70,7 +70,13 @@ def test_invalid_readings_do_not_change_history(client):
 
 
 def test_missing_artifact(tmp_path):
-    with TestClient(main.create_app(tmp_path / 'missing.joblib')) as empty:
+    with TestClient(main.create_app(tmp_path / 'missing.joblib', history_dsn='')) as empty:
         assert empty.get('/health').status_code == 200
         assert empty.get('/ready').status_code == 503
         assert empty.post('/predict', json=payload(1)).status_code == 503
+
+
+def test_required_journal_rejects_in_memory_write(client):
+    response = client.post('/predict?require_persistence=true', json=payload(1))
+    assert response.status_code == 503
+    assert client.get('/predictions/replay/1').json() == []

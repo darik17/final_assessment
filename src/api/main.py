@@ -145,10 +145,12 @@ def create_app(model_path=None, history_dsn=None):
                 'threshold': artifact['threshold']}
 
     @app.post('/predict', response_model=Prediction)
-    def predict(observation: Observation):
+    def predict(observation: Observation, require_persistence: bool = False):
         artifact = active_model()
         if app.state.store is not None:
             return app.state.store.process(observation, EngineHistory(), artifact)
+        if require_persistence:
+            raise HTTPException(503, 'Для обработки требуется журнал PostgreSQL')
         key = (observation.session_id, observation.engine_id)
         with app.state.histories_lock:
             history = app.state.histories.get(key)
